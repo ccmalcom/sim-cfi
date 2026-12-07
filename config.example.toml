@@ -21,6 +21,13 @@ slow_flight_device = ""
 slow_flight_button = -1
 end_maneuver_device = ""
 end_maneuver_button = -1
+# glider mode only (aerotow also starts by itself when the rope is connected)
+aerotow_device = ""
+aerotow_button = -1
+thermal_device = ""
+thermal_button = -1
+pattern_device = ""
+pattern_button = -1
 
 [voice]
 backend = "gemini"                         # "gemini" (free tier) or "openai" (paid, needs OPENAI_API_KEY)
@@ -50,3 +57,23 @@ name = "Walt"
 
 [debrief]
 claude_cmd = "claude"      # Claude Code CLI; the debrief runs on your Claude subscription via `claude -p`
+
+# Glider mode: `python -m sim_cfi --glider fly`. These tables only apply in glider mode; the
+# defaults are in GLIDER_PROFILE in sim_cfi/config.py. Set the speeds from the flight manual and
+# your instructor; the defaults are placeholders.
+[glider.aircraft]
+name = "DG-1001E"
+home_field = "I99"          # "KAID" if I99 isn't in the sim
+pattern_kias = 55
+thermal_kias = 50
+release_agl_ft = 2000
+release_turn = "right"
+
+[glider.student]
+handbook_chapter = 1        # Holtz, Glider Pilot's Handbook of Aeronautical Knowledge
+notes_file = "notes/glider_notes.md"
+
+# [glider.tolerances]
+# thermal_bank_min = 30
+# thermal_bank_max = 45
+# pattern_max_bank = 30

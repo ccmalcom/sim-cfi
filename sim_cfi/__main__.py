@@ -4,11 +4,14 @@
   discover   print HOTAS button presses so you can fill in config.toml
   fly        run a session (add --fake to test without MSFS, --no-voice for callouts only)
   debrief    debrief the latest (or a given) session with Claude Code
+
+Add --glider before the command for glider mode, e.g. `python -m sim_cfi --glider fly`.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import sys
 import time
 from pathlib import Path
@@ -20,13 +23,14 @@ def cmd_probe(cfg, args):
     from .sim import SimConnectSource
 
     src = SimConnectSource(cfg)
+    glider = config_mod.is_glider(cfg)
     print("Connected. Ctrl+C to stop. Checks: bank should be + in a RIGHT bank, pitch + nose UP,")
     print("ball + when the ball is RIGHT of center (e.g. left rudder in level flight).\n")
     t0 = time.monotonic()
     try:
         while True:
             s = src.read(time.monotonic() - t0)
-            print("\r" + s.brief() + "   ", end="", flush=True)
+            print("\r" + s.brief(glider=glider) + "   ", end="", flush=True)
             raw = src.raw()
             if raw.get("_errors"):
                 print("\n", raw["_errors"])
@@ -39,11 +43,15 @@ def cmd_probe(cfg, args):
 
 def cmd_fly(cfg, args):
     from .app import App
-    from .sim import FakeSource, SimConnectSource
+    from .sim import FakeGliderSource, FakeSource, SimConnectSource
 
     if args.silent:
         cfg["callouts"]["silent_mode"] = True
-    source = FakeSource(cfg, speedup=args.speedup) if args.fake else SimConnectSource(cfg)
+    if args.fake:
+        fake = FakeGliderSource if config_mod.is_glider(cfg) else FakeSource
+        source = fake(cfg, speedup=args.speedup)
+    else:
+        source = SimConnectSource(cfg)
     app = App(cfg, source, voice=not args.no_voice)
     session = asyncio.run(app.run(duration=args.duration))
     print(f"\nSession saved to {session}")
@@ -60,6 +68,11 @@ def cmd_debrief(cfg, args):
 
     root = Path(cfg["debrief"]["sessions_dir"])
     session = Path(args.session) if args.session else max(root.iterdir(), key=lambda p: p.name)
+    # Debrief a session in the mode it was flown, so glider notes stay with glider notes.
+    meta_p = session / "meta.json"
+    mode = json.loads(meta_p.read_text()).get("mode") if meta_p.exists() else None
+    if mode and mode != ("glider" if config_mod.is_glider(cfg) else "airplane"):
+        cfg = config_mod.load(args.config, glider=(mode == "glider"))
     debrief.run(session, cfg)
 
 
@@ -67,6 +80,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="sim_cfi", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default="config.toml")
+    ap.add_argument("--glider", action="store_true", help="glider mode (DG-1001E, aerotow, thermals, glider notes)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("probe")
     sub.add_parser("discover")
@@ -80,7 +94,7 @@ def main(argv=None):
     d = sub.add_parser("debrief")
     d.add_argument("session", nargs="?")
     args = ap.parse_args(argv)
-    cfg = config_mod.load(args.config)
+    cfg = config_mod.load(args.config, glider=True if args.glider else None)
 
     if args.cmd == "probe":
         cmd_probe(cfg, args)

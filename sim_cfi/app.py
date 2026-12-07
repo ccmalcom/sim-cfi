@@ -17,14 +17,23 @@ HELP = """Console commands:  s = steep turns   f [kias] = slow flight   e = end 
                    m <note> = mark for debrief   ? <question> = type a question to the CFI
                    q = quit (then run the debrief)"""
 
+GLIDER_HELP = """Glider mode. Aerotow is watched automatically from hook-up to just after release.
+Console commands:  t = aerotow (if it didn't start by itself)   c [kias] = thermalling
+                   p = pattern (ends at touchdown)   e = end maneuver
+                   m <note> = mark for debrief   ? <question> = type a question to the CFI
+                   q = quit (then run the debrief)"""
+
 
 class App:
     def __init__(self, cfg: dict, source, voice: bool = True):
         self.cfg = cfg
         self.voice_on = voice and cfg["voice"]["enabled"]
         self.silent = cfg["callouts"]["silent_mode"]
+        self.glider = cfg["aircraft"].get("type") == "glider"
+        self.help = GLIDER_HELP if self.glider else HELP
         self.log = SessionLog(cfg["debrief"]["sessions_dir"],
-                              {"aircraft": cfg["aircraft"], "started": time.strftime("%Y-%m-%d %H:%M"),
+                              {"mode": "glider" if self.glider else "airplane",
+                               "aircraft": cfg["aircraft"], "started": time.strftime("%Y-%m-%d %H:%M"),
                                "voice_backend": cfg["voice"]["backend"] if self.voice_on else None,
                                "silent_mode": self.silent})
         self.poller = Poller(source, cfg, on_sample=self.log.sample)
@@ -158,7 +167,7 @@ class App:
         if s is None:
             return "no sim data"
         m = self.monitor.maneuver_name
-        return s.brief() + (f"; monitoring {m.replace('_', ' ')}" if m else "")
+        return s.brief(glider=self.glider) + (f"; monitoring {m.replace('_', ' ')}" if m else "")
 
     # ---------------------------------------------------------------- input
     def on_action(self, action: str, pressed: bool):
@@ -175,13 +184,13 @@ class App:
                 asyncio.ensure_future(self._ptt_turn())
             elif not pressed and self.ptt_release:
                 self.ptt_release.set()
-        elif pressed and action in ("steep_turn", "slow_flight"):
+        elif pressed and action in self.monitor.maneuvers:
             self.start_maneuver(action, from_tool=False)
         elif pressed and action == "end_maneuver":
             self.end_maneuver(from_tool=False)
 
     async def _console_loop(self):
-        print(HELP)
+        print(self.help)
         while not self.quit.is_set():
             line = (await asyncio.to_thread(sys.stdin.readline))
             if not line:
@@ -191,11 +200,18 @@ class App:
             cmd, _, rest = line.partition(" ")
             if cmd == "q":
                 self.quit.set()
-            elif cmd == "s":
+            elif cmd == "s" and not self.glider:
                 self.start_maneuver("steep_turn", from_tool=False)
-            elif cmd == "f":
+            elif cmd == "f" and not self.glider:
                 kw = {"target_kias": float(rest)} if rest else {}
                 self.start_maneuver("slow_flight", from_tool=False, **kw)
+            elif cmd == "t" and self.glider:
+                self.start_maneuver("aerotow", from_tool=False)
+            elif cmd == "c" and self.glider:
+                kw = {"target_kias": float(rest)} if rest else {}
+                self.start_maneuver("thermal", from_tool=False, **kw)
+            elif cmd == "p" and self.glider:
+                self.start_maneuver("pattern", from_tool=False)
             elif cmd == "e":
                 self.end_maneuver(from_tool=False)
             elif cmd == "m" and rest:
@@ -205,7 +221,7 @@ class App:
                 self.log.transcript("You (typed)", q)
                 await self.backend.send_text(q, self._telemetry(self.poller.latest()))
             elif line:
-                print(HELP)
+                print(self.help)
 
     # ---------------------------------------------------------------- main
     async def run(self, duration: float | None = None):

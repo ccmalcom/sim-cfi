@@ -104,11 +104,45 @@ roll-out. When you roll out after roughly 360°, the monitor scores the turn aga
 ±10 kt, ±5° bank, rollout ±10°) and hands the result to Walt, who tells you what went wrong and why. You
 can fly the reversal right away. Each turn is scored separately against the original entry references.
 
+## Glider mode
+
+Put `--glider` before the command: `python -m sim_cfi --glider probe`, `python -m sim_cfi --glider fly`
+(add `--fake` to try it without MSFS). Glider mode is set up for the DG-1001E out of Alexandria (I99; use
+KAID if I99 isn't in the sim). The 172 setup is untouched: without `--glider` everything works as before.
+
+What changes in glider mode:
+
+- Walt is a glider instructor. He talks about the yaw string first and the ball second, airbrakes instead
+  of throttle, and energy. Coordination callouts say "string left, right rudder" (the string deflects
+  opposite the ball, and the fix is the same rudder).
+- Engine and flap checks are off. Final approach is detected from height and descent instead of flaps,
+  and the landing comment reports the airbrakes instead of a flap notch.
+- Aerotow is watched automatically from hook-up to 15 seconds after release: an estimate of your height
+  against the tow plane ("high on tow, ease forward"), a "release height" call at your planned release,
+  and the clearing turn after release. MSFS doesn't give this app the tow plane's position, so height on
+  tow is estimated from your climb against your own average climb. Treat it as a hint. Lateral position
+  and boxing the wake need the tow plane's position and come later.
+- Thermalling (`c`, or tell Walt you're circling): bank held between 30 and 45 degrees, circling speed,
+  and skidding or slipping in the turn. The summary counts circles and your average climb.
+- Pattern (`p`, or tell Walt you're entering the pattern): pattern speed, no more than 30 degrees of bank
+  below 1000 ft AGL, skids in the base-to-final turn, and how you used the airbrakes on final. It ends at
+  touchdown.
+- Walt follows your reading in Russell Holtz's *Glider Pilot's Handbook of Aeronautical Knowledge*
+  instead of *Stick and Rudder*. Set the chapter with `[glider.student] handbook_chapter`.
+- Glider notes go to `notes/glider_notes.md`, separate from the 172 notes. `debrief` picks the right
+  mode from the session itself.
+
+The glider speeds (55 kt pattern, 50 kt thermalling) and the 2000 ft release are placeholders. Set
+them from the DG-1001E flight manual and your instructor in a `[glider]` table in `config.toml` (see
+`config.example.toml`). Run `--glider probe` once in the DG-1001E and check that the airbrakes read 0 to
+100 and "on tow" shows while you're hooked up.
+
 ## Files
 
 Each session gets its own folder in `sessions/` containing `flight.csv` (every sample), `events.jsonl`,
 `transcript.txt`, `session_stats.json`, and after the debrief, `debrief.md`. Walt's running notes about
-you are in `notes/student_notes.md`. Edit or delete lines there freely.
+you are in `notes/student_notes.md` (172) and `notes/glider_notes.md` (glider). Edit or delete lines there
+freely.
 
 ## Known gaps in v1
 

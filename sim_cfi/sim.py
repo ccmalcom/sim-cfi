@@ -26,12 +26,23 @@ class FlightState:
     stall_warn: bool = False
     lat: float = 0.0
     lon: float = 0.0
+    spoilers_pct: float = 0.0   # glider airbrakes, 0 closed .. 100 full (glider mode only)
+    tow_connected: bool = False  # tow rope attached (glider mode only)
 
     def as_dict(self) -> dict:
         return asdict(self)
 
-    def brief(self) -> str:
+    def brief(self, glider: bool = False) -> str:
         side = "right" if self.ball > 0 else "left"
+        if glider:
+            string = "left" if self.ball > 0 else "right"  # the yaw string deflects opposite the ball
+            return (f"alt {self.alt_ft:.0f} ft MSL ({self.agl_ft:.0f} AGL), IAS {self.ias_kt:.0f} kt, "
+                    f"VS {self.vs_fpm:+.0f} fpm, bank {self.bank_deg:+.0f}° (+=right), "
+                    f"pitch {self.pitch_deg:+.1f}°, hdg {self.hdg_deg:03.0f}°, "
+                    f"airbrakes {self.spoilers_pct:.0f}%, {'on tow' if self.tow_connected else 'free flight'}, "
+                    f"ball {abs(self.ball):.2f} {side} (yaw string {string}), "
+                    f"{'on ground' if self.on_ground else 'airborne'}"
+                    f"{', STALL WARNING' if self.stall_warn else ''}")
         return (f"alt {self.alt_ft:.0f} ft MSL ({self.agl_ft:.0f} AGL), IAS {self.ias_kt:.0f} kt, "
                 f"VS {self.vs_fpm:+.0f} fpm, bank {self.bank_deg:+.0f}° (+=right), "
                 f"pitch {self.pitch_deg:+.1f}°, hdg {self.hdg_deg:03.0f}°, RPM {self.rpm:.0f}, "
@@ -61,6 +72,12 @@ SIMVARS = [
     ("lon", "PLANE LONGITUDE", "Degrees"),
 ]
 
+# Only requested in glider mode, so the airplane setup reads exactly what it always has.
+GLIDER_SIMVARS = [
+    ("spoilers_pct", "SPOILERS HANDLE POSITION", "Percent"),
+    ("tow_connected", "TOW CONNECTION", "Bool"),
+]
+
 
 class SimConnectSource:
     """Reads SimVars through Python-SimConnect (pip install SimConnect). Windows only."""
@@ -73,9 +90,10 @@ class SimConnectSource:
         self.sm = SimConnect()
         # _time is the library's cache window in ms; keep it below our poll period.
         period_ms = int(1000 / cfg["sim"]["poll_hz"] * 0.8)
+        simvars = SIMVARS + (GLIDER_SIMVARS if cfg["aircraft"].get("type") == "glider" else [])
         self.reqs = {
             field: Request((name.encode(), unit.encode()), self.sm, _time=period_ms)
-            for field, name, unit in SIMVARS
+            for field, name, unit in simvars
         }
 
     def raw(self) -> dict:
@@ -158,6 +176,78 @@ class FakeSource:
                 s.bank_deg = -52  # overbanking
         if 60 <= t < 70:
             s.ball = 0.6  # ball right, needs right rudder
+        return s
+
+    def close(self):
+        pass
+
+
+class FakeGliderSource:
+    """Scripted glider flight for offline testing: aerotow with a climb above the tow, release
+    at about 520 ft AGL (a short tow keeps the script short) with a right clearing turn, a thermal
+    with a shallow and a skidding stretch, then a pattern with airbrakes on final and a touchdown."""
+
+    def __init__(self, cfg: dict, speedup: float = 1.0):
+        self.cfg = cfg
+        self.speedup = speedup
+
+    def read(self, t: float) -> FlightState:
+        t *= self.speedup
+        field = 870.0  # roughly I99's elevation
+        s = FlightState(t=t, hdg_deg=270.0, lat=40.23, lon=-85.64)
+        if t < 5:  # on the ground, hooked up
+            s.alt_ft, s.agl_ft, s.on_ground, s.tow_connected = field, 0, True, True
+            return s
+        if t < 70:  # on tow, climbing 500 fpm at 65 kt (2.5 s of ground roll first)
+            climb = max(0.0, t - 7.5) * 500 / 60
+            s.alt_ft, s.agl_ft = field + climb, climb
+            s.on_ground = t < 7.5
+            s.ias_kt, s.vs_fpm, s.tow_connected = 65, 500 if t >= 7.5 else 0, True
+            if 25 <= t < 33:  # climbs above the tow: +800 fpm for 8 s, about 105 ft high
+                s.vs_fpm = 1300
+                s.alt_ft += (t - 25) * 800 / 60
+                s.agl_ft += (t - 25) * 800 / 60
+            elif 33 <= t < 41:  # works back down into position
+                s.vs_fpm = -300
+                s.alt_ft += (41 - t) * 800 / 60
+                s.agl_ft += (41 - t) * 800 / 60
+            return s
+        release_agl = (70 - 7.5) * 500 / 60  # ~520 ft scripted; tests set release_agl_ft to match
+        s.on_ground = False
+        if t < 80:  # released, clearing turn to the right
+            phase = t - 70
+            s.agl_ft = release_agl - phase * 4
+            s.ias_kt, s.vs_fpm = 52, -200
+            s.bank_deg = min(30, phase * 15)
+            s.hdg_deg = (270 + max(0.0, phase - 1) * 9) % 360
+        elif t < 200:  # thermalling left: 36 s circles
+            phase = t - 80
+            s.agl_ft = release_agl - 40 + phase * 3  # ~180 fpm climb
+            s.ias_kt, s.vs_fpm = 50, 180
+            s.bank_deg = -35
+            s.hdg_deg = (360 - phase * 10) % 360
+            if 40 <= phase < 55:
+                s.bank_deg = -20   # too shallow
+            if 80 <= phase < 90:
+                s.ball = 0.6       # ball right, outside of a left turn: skidding
+        elif t < 300:  # pattern: downwind, base, final with airbrakes, flare
+            phase = t - 200
+            s.agl_ft = max(0.0, 900 - phase * 9.2)
+            s.ias_kt, s.vs_fpm = 56, -550
+            s.hdg_deg = 90.0
+            if 40 <= phase < 52:   # base to final, left turn
+                s.bank_deg = -25
+                s.hdg_deg = (90 - (phase - 40) * 7.5) % 360
+            elif phase >= 52:
+                s.hdg_deg = 0.0
+                s.spoilers_pct = 50
+                if 70 <= phase < 78:
+                    s.ias_kt = 48    # slow on final
+            if s.agl_ft <= 0:
+                s.on_ground, s.vs_fpm, s.ias_kt = True, 0, 40
+        else:
+            s.agl_ft, s.on_ground, s.ias_kt, s.hdg_deg = 0, True, 0, 0.0
+        s.alt_ft = field + s.agl_ft
         return s
 
     def close(self):

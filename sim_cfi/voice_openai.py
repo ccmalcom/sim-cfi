@@ -5,7 +5,7 @@ import base64
 import json
 import os
 
-from .instructor import TOOLS, system_prompt
+from .instructor import system_prompt, tools_for
 
 
 class OpenAIVoice:
@@ -42,7 +42,7 @@ class OpenAIVoice:
                     "output": {"format": {"type": "audio/pcm", "rate": 24000},
                                "voice": self.cfg["voice"]["openai_voice"]},
                 },
-                "tools": [{"type": "function", **t} for t in TOOLS],
+                "tools": [{"type": "function", **t} for t in tools_for(self.cfg)],
                 "tool_choice": "auto",
             },
         })

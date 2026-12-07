@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 
-from .instructor import TOOLS, system_prompt
+from .instructor import system_prompt, tools_for
 
 
 class GeminiVoice:
@@ -44,7 +44,7 @@ class GeminiVoice:
             "realtime_input_config": {"automatic_activity_detection": {"disabled": True}},
             "output_audio_transcription": {},
             "input_audio_transcription": {},
-            "tools": [{"function_declarations": TOOLS}],
+            "tools": [{"function_declarations": tools_for(self.cfg)}],
             "context_window_compression": {"sliding_window": {}},
             "session_resumption": {"handle": self._handle},
         }
