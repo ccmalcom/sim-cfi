@@ -9,7 +9,7 @@ import time
 os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")  # read while MSFS has focus
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
-ACTIONS = ("ptt", "steep_turn", "slow_flight", "end_maneuver")
+ACTIONS = ("ptt", "steep_turn", "slow_flight", "end_maneuver", "aerotow", "thermal", "pattern")
 
 
 def _open_joysticks():
