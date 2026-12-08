@@ -1,0 +1,8 @@
+SimConnect>=0.4.26      # Python-SimConnect; bundles SimConnect.dll (needs 64-bit Python)
+pygame>=2.5             # HOTAS buttons (push-to-talk, maneuver buttons)
+sounddevice>=0.4.6      # mic + playback
+numpy>=1.26             # sounddevice dependency
+pyttsx3>=2.90           # instant local callouts via Windows SAPI
+google-genai>=1.50      # Gemini Live backend (default, free tier)
+websockets>=13          # OpenAI Realtime backend (optional, paid)
+pytest>=8               # offline tests

@@ -1,0 +1,52 @@
+# Copy to config.toml and edit. Anything you leave out uses the defaults in sim_cfi/config.py.
+
+[aircraft]
+name = "Cessna 172S"
+vref_kias = 65            # full-flap final approach target; match your school's 172 POH
+slow_flight_kias = 50
+home_field = "KEYE"
+
+[student]
+stick_and_rudder_chapter = 1   # bump this as you read so Walt doesn't spoil later chapters
+
+[controls]
+# Run `python -m sim_cfi discover`, press each button, and copy the device/button numbers here.
+# Use buttons that are UNBOUND in MSFS. Trigger stage 2 is a good push-to-talk (unbound in your
+# MSFS profile). Maneuver buttons are optional: you can also just tell Walt "let's do steep turns".
+ptt_device = "Gladiator"
+ptt_button = 1             # VKB Gladiator EVO R trigger stage 2 (stage 1 = button 0)
+steep_turn_device = ""
+steep_turn_button = -1
+slow_flight_device = ""
+slow_flight_button = -1
+end_maneuver_device = ""
+end_maneuver_button = -1
+
+[voice]
+backend = "openai"                      # "gemini" (free tier) or "openai" (paid, needs OPENAI_API_KEY)
+gemini_model = "gemini-2.5-flash-native-audio-preview-09-2025"   # 3.1-flash-live-preview returned HTTP 404 for this key
+gemini_voice = "Charon"                    # audition voices in AI Studio's Live tab and pick one that fits Walt
+openai_model = "gpt-realtime-2.1-mini"
+openai_voice = "cedar"                     # male; other male-sounding options: ash, echo, verse, ballad
+coaching_min_gap_s = 20                    # minimum seconds between unprompted coaching comments
+
+[callouts]
+silent_mode = false        # true = no in-flight callouts or coaching, debrief only
+voice_rate = 190
+
+[sim]
+# Verify these with `python -m sim_cfi probe` (see README).
+invert_bank = true
+invert_pitch = true
+ball_right_positive = true
+ball_full_scale = 1.0      # raw TURN COORDINATOR BALL tops out near ±1 on this install (max seen 0.008 at 127)
+
+[persona]
+# Rewrite Walt however you like; this text goes straight into the instructor's prompt.
+name = "Walt"
+# background = "..."
+# habits = "..."
+# voice_direction = "..."
+
+[debrief]
+claude_cmd = "claude"      # Claude Code CLI; the debrief runs on your Claude subscription via `claude -p`
